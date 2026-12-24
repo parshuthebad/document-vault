@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String         @map("password_hash")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  documents     Document[]     @relation("OwnedDocuments")
+  versions      Version[]
+  permissions   Permission[]
+  resetTokens   ResetToken[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model Document {
+  id          String       @id @default(uuid())
+  ownerId     String       @map("owner_id")
+  name        String
+  createdAt   DateTime     @default(now()) @map("created_at")
+  deletedAt   DateTime?    @map("deleted_at")
+  owner       User         @relation("OwnedDocuments", fields: [ownerId], references: [id], onDelete: Cascade)
+  versions    Version[]
+  permissions Permission[]
+  shareLinks  ShareLink[]
+  auditLogs   AuditLog[]
+
+  @@index([ownerId, deletedAt])
+  @@index([name])
+  @@map("documents")
+}
+
+model Version {
+  id          String   @id @default(uuid())
+  documentId  String   @map("document_id")
+  storageKey  String   @map("storage_key")
+  size        Int
+  uploadedBy  String   @map("uploaded_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploader    User     @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+
+  @@index([documentId, createdAt])
+  @@index([storageKey])
+  @@map("versions")
+}
+
+model Permission {
+  documentId String   @map("document_id")
+  userId     String   @map("user_id")
+  role       String   // 'editor' | 'viewer'
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, userId])
+  @@map("permissions")
+}
+
+model ShareLink {
+  id         String    @id @default(uuid())
+  documentId String    @map("document_id")
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  document   Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@map("share_links")
+}
+
+model ResetToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("reset_tokens")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  documentId String   @map("document_id")
+  action     String
+  createdAt  DateTime @default(now()) @map("created_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+  @@map("audit_logs")
+}
