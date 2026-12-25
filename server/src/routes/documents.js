@@ -34,6 +34,38 @@ function parsePagination(query) {
 
 router.use(requireAuth);
 
+// GET /documents/favorites — documents saved by the current user
+router.get('/favorites', async (req, res) => {
+  try {
+    const favorites = await prisma.favorite.findMany({
+      where: { userId: req.user.id, document: { deletedAt: null } },
+      include: {
+        document: {
+          include: {
+            versions: { orderBy: { createdAt: 'desc' }, take: 1 },
+            owner: { select: { id: true, email: true } },
+            permissions: { where: { userId: req.user.id } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json({
+      documents: favorites.map(({ document }) => ({
+        ...document,
+        role: document.ownerId === req.user.id
+          ? 'owner'
+          : (document.permissions[0]?.role || 'viewer'),
+        latestVersion: document.versions[0] || null,
+        versions: undefined,
+        permissions: undefined,
+      })),
+    });
+  } catch (err) {
+    return sendError(res, 500, 'Failed to load favorites', err);
+  }
+});
+
 // GET /documents/local-file/:key — serve file from local disk (dev mode only)
 router.get('/local-file/*', async (req, res) => {
   try {
@@ -238,6 +270,10 @@ router.get('/:id', requireRole('viewer'), async (req, res) => {
         permissions: {
           include: { user: { select: { id: true, email: true } } },
         },
+        favorites: {
+          where: { userId: req.user.id },
+          select: { userId: true },
+        },
         shareLinks: {
           where: { revokedAt: null, expiresAt: { gt: new Date() } },
           orderBy: { expiresAt: 'desc' },
@@ -254,6 +290,8 @@ router.get('/:id', requireRole('viewer'), async (req, res) => {
       document: {
         ...doc,
         role: req.userRole,
+        isFavorite: doc.favorites.length > 0,
+        favorites: undefined,
       },
     });
   } catch (err) {
@@ -278,6 +316,55 @@ router.get('/:id/download', requireRole('viewer'), async (req, res) => {
     res.json({ url, expiresIn: 60 });
   } catch (err) {
     return sendError(res, 500, 'Download failed', err);
+  }
+});
+
+// PUT /documents/:id/favorite — idempotently save or remove a favorite
+router.put('/:id/favorite', requireRole('viewer'), async (req, res) => {
+  try {
+    if (typeof req.body.favorite !== 'boolean') {
+      return res.status(400).json({ error: 'favorite must be true or false' });
+    }
+
+    const where = {
+      userId_documentId: { userId: req.user.id, documentId: req.params.id },
+    };
+    if (req.body.favorite) {
+      await prisma.favorite.upsert({
+        where,
+        update: {},
+        create: { userId: req.user.id, documentId: req.params.id },
+      });
+    } else {
+      await prisma.favorite.deleteMany({
+        where: { userId: req.user.id, documentId: req.params.id },
+      });
+    }
+    res.json({ favorite: req.body.favorite });
+  } catch (err) {
+    return sendError(res, 500, 'Failed to update favorite', err);
+  }
+});
+
+// PUT /documents/:id/tags — replace a document's tags
+router.put('/:id/tags', requireRole('editor'), async (req, res) => {
+  try {
+    const { tags } = req.body;
+    if (!Array.isArray(tags) || tags.length > 12 || tags.some((tag) => typeof tag !== 'string')) {
+      return res.status(400).json({ error: 'Provide up to 12 valid tags' });
+    }
+    const normalizedTags = [...new Set(
+      tags.map((tag) => tag.trim().slice(0, 30)).filter(Boolean)
+    )];
+    const document = await prisma.document.update({
+      where: { id: req.params.id },
+      data: { tags: normalizedTags },
+      select: { id: true, tags: true },
+    });
+    await logAction(req.user.id, req.params.id, 'update_tags');
+    res.json({ document });
+  } catch (err) {
+    return sendError(res, 500, 'Failed to update tags', err);
   }
 });
 

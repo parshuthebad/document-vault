@@ -6,10 +6,14 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/index.js",
+    "dev:local": "node --watch --env-file=.env.local src/index.js",
+    "start:local": "node --env-file=.env.local src/index.js",
     "start": "node src/index.js",
+    "test": "node --test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
+    "db:push:local": "node --env-file=.env.local ./node_modules/prisma/build/index.js db push --skip-generate",
     "db:studio": "prisma studio",
     "seed": "node src/seed.js",
     "setup": "prisma generate && prisma db push && node src/seed.js"

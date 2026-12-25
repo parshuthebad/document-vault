@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
 import documentRoutes from './routes/documents.js';
 import shareRoutes from './routes/share.js';
+import activityRoutes from './routes/activity.js';
 import { isLocalStorage } from './services/storage.js';
 
 const app = express();
@@ -56,6 +57,7 @@ app.get('/health', (_req, res) => {
 app.use('/auth', authRoutes);
 app.use('/documents', documentRoutes);
 app.use('/share', shareRoutes);
+app.use('/activity', activityRoutes);
 
 // 404
 app.use((_req, res) => {

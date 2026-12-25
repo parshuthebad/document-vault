@@ -15,7 +15,7 @@ export default function ForgotPassword() {
     setLoading(true);
     try {
       await api.forgot(email);
-      setMessage('If the email exists, a reset link has been sent. Check the server console for the token in development.');
+      setMessage('If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.');
     } catch (err) {
       setError(err.message);
     } finally {

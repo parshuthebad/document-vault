@@ -6,6 +6,14 @@ export function sendError(res, status, publicMessage, err) {
   if (err) {
     console.error(err);
   }
+  if (
+    err?.name === 'PrismaClientInitializationError' ||
+    ['P1000', 'P1001'].includes(err?.errorCode)
+  ) {
+    return res.status(503).json({
+      error: 'Database unavailable. Check the server database connection and try again.',
+    });
+  }
   const message =
     process.env.NODE_ENV === 'production'
       ? publicMessage

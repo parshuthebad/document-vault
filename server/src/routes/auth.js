@@ -7,6 +7,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { isValidEmail } from '../utils/sanitize.js';
 import { sendError } from '../utils/errors.js';
+import { sendPasswordResetEmail } from '../services/email.js';
 
 const router = Router();
 
@@ -145,15 +146,67 @@ router.post('/forgot', authLimiter, async (req, res) => {
         },
       });
 
-      if (process.env.NODE_ENV !== 'production') {
-        console.log(`[RESET TOKEN for ${email}]: ${rawToken}`);
+      try {
+        await sendPasswordResetEmail(user.email, rawToken);
+      } catch (err) {
+        console.error('Password reset email delivery failed', {
+          code: err?.code,
+          responseCode: err?.responseCode,
+        });
+        if (process.env.NODE_ENV !== 'production') {
+          const resetUrl = new URL('/reset', process.env.CLIENT_URL || 'http://localhost:5173');
+          resetUrl.searchParams.set('token', rawToken);
+          console.info(`[password reset] Brevo delivery failed; development link: ${resetUrl}`);
+          return res.status(503).json({
+            error: 'Brevo could not send the reset email. Check BREVO_API_KEY and verify the sender address. For local development, use the reset link printed in the backend terminal.',
+          });
+        }
+        await prisma.resetToken.update({
+          where: { tokenHash },
+          data: { usedAt: new Date() },
+        });
+        return res.status(503).json({
+          error: 'Password reset email could not be sent. Check the Brevo API key and verified sender address.',
+        });
       }
-      // Production: send email with link containing rawToken
     }
 
     res.json({ message: 'If the email exists, a reset link has been sent' });
   } catch (err) {
     return sendError(res, 500, 'Request failed', err);
+  }
+});
+
+// POST /auth/change-password
+router.post('/change-password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, password } = req.body;
+    if (!currentPassword || !password) {
+      return res.status(400).json({ error: 'Current and new passwords are required' });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 8 and 128 characters' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      return res.status(400).json({ error: 'Current password is incorrect' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash },
+      }),
+      prisma.resetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+    ]);
+    res.json({ message: 'Password updated' });
+  } catch (err) {
+    return sendError(res, 500, 'Password update failed', err);
   }
 });
 
@@ -181,16 +234,32 @@ router.post('/reset', authLimiter, async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    await prisma.$transaction([
-      prisma.user.update({
+    const now = new Date();
+    const updated = await prisma.$transaction(async (transaction) => {
+      const claimedToken = await transaction.resetToken.updateMany({
+        where: {
+          id: resetToken.id,
+          userId: resetToken.userId,
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+      if (claimedToken.count !== 1) return false;
+
+      await transaction.resetToken.updateMany({
+        where: { userId: resetToken.userId, usedAt: null },
+        data: { usedAt: now },
+      });
+      await transaction.user.update({
         where: { id: resetToken.userId },
         data: { passwordHash },
-      }),
-      prisma.resetToken.update({
-        where: { id: resetToken.id },
-        data: { usedAt: new Date() },
-      }),
-    ]);
+      });
+      return true;
+    });
+    if (!updated) {
+      return res.status(400).json({ error: 'Invalid or expired token' });
+    }
 
     res.json({ message: 'Password updated' });
   } catch (err) {

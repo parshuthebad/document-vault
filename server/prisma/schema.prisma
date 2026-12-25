@@ -8,15 +8,16 @@ datasource db {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  email         String         @unique
-  passwordHash  String         @map("password_hash")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  documents     Document[]     @relation("OwnedDocuments")
-  versions      Version[]
-  permissions   Permission[]
-  resetTokens   ResetToken[]
-  auditLogs     AuditLog[]
+  id           String       @id @default(uuid())
+  email        String       @unique
+  passwordHash String       @map("password_hash")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  documents    Document[]   @relation("OwnedDocuments")
+  versions     Version[]
+  permissions  Permission[]
+  resetTokens  ResetToken[]
+  auditLogs    AuditLog[]
+  favorites    Favorite[]
 
   @@map("users")
 }
@@ -31,7 +32,9 @@ model Document {
   versions    Version[]
   permissions Permission[]
   shareLinks  ShareLink[]
+  favorites   Favorite[]
   auditLogs   AuditLog[]
+  tags        String[]     @default([])
 
   @@index([ownerId, deletedAt])
   @@index([name])
@@ -39,14 +42,14 @@ model Document {
 }
 
 model Version {
-  id          String   @id @default(uuid())
-  documentId  String   @map("document_id")
-  storageKey  String   @map("storage_key")
-  size        Int
-  uploadedBy  String   @map("uploaded_by")
-  createdAt   DateTime @default(now()) @map("created_at")
-  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  uploader    User     @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+  id         String   @id @default(uuid())
+  documentId String   @map("document_id")
+  storageKey String   @map("storage_key")
+  size       Int
+  uploadedBy String   @map("uploaded_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploader   User     @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
 
   @@index([documentId, createdAt])
   @@index([storageKey])
@@ -56,7 +59,7 @@ model Version {
 model Permission {
   documentId String   @map("document_id")
   userId     String   @map("user_id")
-  role       String   // 'editor' | 'viewer'
+  role       String // 'editor' | 'viewer'
   document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -99,4 +102,16 @@ model AuditLog {
 
   @@index([documentId, createdAt])
   @@map("audit_logs")
+}
+
+model Favorite {
+  userId     String   @map("user_id")
+  documentId String   @map("document_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([userId, documentId])
+  @@index([userId, createdAt])
+  @@map("favorites")
 }

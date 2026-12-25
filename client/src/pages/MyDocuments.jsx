@@ -11,13 +11,15 @@ export default function MyDocuments() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState([]);
   const fileRef = useRef();
 
   const load = useCallback(async (q = '') => {
     setLoading(true);
     try {
-      const data = await api.listDocuments(q);
+      const [data, favorites] = await Promise.all([api.listDocuments(q), api.listFavorites()]);
       setDocs(data.owned || []);
+      setFavoriteIds((favorites.documents || []).map((doc) => doc.id));
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -56,6 +58,18 @@ export default function MyDocuments() {
   const handleSearch = (e) => {
     e.preventDefault();
     load(query);
+  };
+
+  const toggleFavorite = async (id) => {
+    const favorite = !favoriteIds.includes(id);
+    try {
+      await api.setFavorite(id, favorite);
+      setFavoriteIds((current) => favorite
+        ? [...current, id]
+        : current.filter((favoriteId) => favoriteId !== id));
+    } catch (err) {
+      toast.error(err.message);
+    }
   };
 
   return (
@@ -121,6 +135,7 @@ export default function MyDocuments() {
                 <th className="px-4 py-3 font-medium hidden sm:table-cell">Size</th>
                 <th className="px-4 py-3 font-medium hidden md:table-cell">Uploaded</th>
                 <th className="px-4 py-3 font-medium">Role</th>
+                <th className="px-4 py-3 font-medium text-right">★</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -142,6 +157,11 @@ export default function MyDocuments() {
                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${roleBadgeClass(doc.role)}`}>
                       {doc.role}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={() => toggleFavorite(doc.id)} className="text-xl text-amber-500 hover:text-amber-700" aria-label={`${favoriteIds.includes(doc.id) ? 'Remove' : 'Add'} ${doc.name} ${favoriteIds.includes(doc.id) ? 'from' : 'to'} favorites`}>
+                      {favoriteIds.includes(doc.id) ? '★' : '☆'}
+                    </button>
                   </td>
                 </tr>
               ))}

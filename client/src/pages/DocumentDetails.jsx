@@ -15,6 +15,8 @@ export default function DocumentDetails() {
   const [shareRole, setShareRole] = useState('viewer');
   const [linkResult, setLinkResult] = useState(null);
   const [newName, setNewName] = useState('');
+  const [tagsText, setTagsText] = useState('');
+  const [isFavorite, setIsFavorite] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef();
@@ -25,6 +27,8 @@ export default function DocumentDetails() {
       const data = await api.getDocument(id);
       setDoc(data.document);
       setNewName(data.document.name);
+      setTagsText((data.document.tags || []).join(', '));
+      setIsFavorite(data.document.isFavorite);
       if (data.document.role === 'owner') {
         const audit = await api.audit(id);
         setLogs(audit.logs || []);
@@ -69,6 +73,22 @@ export default function DocumentDetails() {
       await api.rename(id, newName);
       setRenaming(false);
     }, 'Renamed');
+
+  const handleSaveTags = () =>
+    run(async () => {
+      const tags = tagsText.split(',').map((tag) => tag.trim()).filter(Boolean);
+      await api.updateTags(id, tags);
+    }, 'Tags updated');
+
+  const handleFavorite = async () => {
+    try {
+      const data = await api.setFavorite(id, !isFavorite);
+      setIsFavorite(data.favorite);
+      toast.success(data.favorite ? 'Added to favorites' : 'Removed from favorites');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   const handleNewVersion = async (e) => {
     const file = e.target.files?.[0];
@@ -118,7 +138,7 @@ export default function DocumentDetails() {
     try {
       await api.trash(id);
       toast.success('Moved to trash');
-      navigate('/');
+      navigate('/documents');
     } catch (err) {
       toast.error(err.message);
     }
@@ -142,7 +162,7 @@ export default function DocumentDetails() {
     return (
       <div className="text-center py-16">
         <p className="text-slate-500 mb-4">Document not found or you don’t have access.</p>
-        <Link to="/" className="text-brand-600 hover:underline">← Back to documents</Link>
+        <Link to="/documents" className="text-brand-600 hover:underline">← Back to documents</Link>
       </div>
     );
   }
@@ -155,7 +175,7 @@ export default function DocumentDetails() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <Link to="/" className="text-sm text-slate-500 hover:text-slate-700">← Documents</Link>
+          <Link to="/documents" className="text-sm text-slate-500 hover:text-slate-700">← Documents</Link>
           {renaming ? (
             <div className="flex gap-2 mt-2 flex-wrap">
               <input
@@ -187,6 +207,9 @@ export default function DocumentDetails() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button onClick={handleFavorite} className="bg-amber-50 hover:bg-amber-100 text-amber-700 text-sm font-medium px-4 py-2 rounded-lg" aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
+            {isFavorite ? '★ Favorited' : '☆ Add to favorites'}
+          </button>
           <button onClick={handleDownload} className="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2 rounded-lg shadow-sm">
             Download
           </button>
@@ -203,6 +226,22 @@ export default function DocumentDetails() {
           )}
         </div>
       </div>
+
+      {/* Versions */}
+      <section>
+        <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-3">Tags & categories</h2>
+        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          {canEdit ? (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input value={tagsText} onChange={(e) => setTagsText(e.target.value)} aria-label="Document tags" placeholder="Comma-separated tags (up to 12)" className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <button onClick={handleSaveTags} disabled={busy} className="bg-brand-600 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-50">Save tags</button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">{(doc.tags || []).map((tag) => <span key={tag} className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">{tag}</span>)}{!doc.tags?.length && <span className="text-sm text-slate-400">No tags added.</span>}</div>
+          )}
+          {canEdit && <p className="text-xs text-slate-400 mt-2">Separate tags with commas. Maximum 12 tags, 30 characters each.</p>}
+        </div>
+      </section>
 
       {/* Versions */}
       <section>

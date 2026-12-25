@@ -27,6 +27,11 @@ export const api = {
     request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
+  changePassword: (currentPassword, password) =>
+    request('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, password }),
+    }),
   forgot: (email) =>
     request('/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) }),
   reset: (token, password) =>
@@ -35,6 +40,7 @@ export const api = {
   // Documents
   listDocuments: (q) => request(`/documents${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   listTrash: () => request('/documents/trash'),
+  listFavorites: () => request('/documents/favorites'),
   upload: (file, name) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -45,6 +51,16 @@ export const api = {
   download: (id) => request(`/documents/${id}/download`),
   rename: (id, name) =>
     request(`/documents/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  setFavorite: (id, favorite) =>
+    request(`/documents/${id}/favorite`, {
+      method: 'PUT',
+      body: JSON.stringify({ favorite }),
+    }),
+  updateTags: (id, tags) =>
+    request(`/documents/${id}/tags`, {
+      method: 'PUT',
+      body: JSON.stringify({ tags }),
+    }),
   newVersion: (id, file) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -76,4 +92,5 @@ export const api = {
 
   // Public share
   getShare: (token) => request(`/share/${token}`),
+  activity: () => request('/activity'),
 };

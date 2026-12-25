@@ -6,6 +6,7 @@ A web app for storing and sharing files with **per-document permissions**, versi
 
 - **Accounts** — register, login, logout, password reset
 - **Documents** — upload (drag & drop), list, search, rename, download, soft-delete
+- **Workspace** — dashboard, favorites, tags, activity feed, and profile security settings
 - **Permanent delete** — purge from trash (removes DB rows + storage files)
 - **Sharing** — grant Editor or Viewer access by email
 - **Versions** — upload new versions, restore older ones
@@ -39,22 +40,34 @@ A web app for storing and sharing files with **per-document permissions**, versi
 
 ## Quick start
 
-### Option A: Local (Docker Postgres + local disk storage)
+### Run the configured local setup
 
-```bash
-# 1. Clone repo & start Postgres
-cd document-vault
-docker compose up -d
+The local PostgreSQL instance listens on port `5433`. In one terminal, start
+the backend from the workspace root:
 
-# 2. Backend (Terminal 1)
-cd server
-cp .env.example .env
-# .env already defaults to local Postgres + USE_LOCAL_STORAGE=true
-npm install
-npm run setup          # prisma generate + db push + seed demo users
-npm run dev            # http://localhost:3001
+```powershell
+npm --prefix document-vault/server run start:local
+```
 
-# 3. Frontend (Terminal 2)
-cd client
-npm install
-npm run dev            # http://localhost:5173
+In a second terminal, start the frontend:
+
+```powershell
+npm --prefix document-vault/client run dev -- --host 127.0.0.1
+```
+
+Open `http://localhost:5173`. The backend uses `server/.env.local` for the
+local database and `server/.env` for Brevo settings. Keep real credentials out
+of both `.env.example` files.
+
+### Password reset email
+
+Password reset uses Brevo's transactional email API (`POST /v3/smtp/email`),
+not an email campaign. Set `BREVO_API_KEY` in `server/.env` to a Brevo API v3
+key and configure `BREVO_SENDER_EMAIL` as a sender address verified in Brevo.
+Optionally set `BREVO_SENDER_NAME`; set `CLIENT_URL` to the frontend URL users
+will open. Keep the API key out of source control and `.env.example`. In
+development, if Brevo rejects the request, the backend prints a local reset
+link to its terminal. Production requires a valid API key and verified sender.
+
+After adding document tags and favorites, apply schema changes with
+`npm --prefix document-vault/server run db:push:local`.
