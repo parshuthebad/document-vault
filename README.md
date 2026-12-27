@@ -59,6 +59,7 @@ Open `http://localhost:5173`. The backend uses `server/.env.local` for the
 local database and `server/.env` for Brevo settings. Keep real credentials out
 of both `.env.example` files.
 
+
 ### Password reset email
 
 Password reset uses Brevo's transactional email API (`POST /v3/smtp/email`),
